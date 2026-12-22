@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpamShield</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main>
+  <h1>SpamShield</h1>
+  <p class="intro">Paste an SMS to see if it looks like spam, and which words gave it away.</p>
+  <form id="form">
+    <label for="message">Message</label>
+    <textarea id="message" rows="6" maxlength="{{ max_length }}" required></textarea>
+    <div class="actions">
+      <button type="submit">Check message</button>
+      <button type="button" class="quiet" data-sample="URGENT! You have won a £1000 prize. Call 09061701461 now to claim. Valid 12 hours only.">Try a spam example</button>
+      <button type="button" class="quiet" data-sample="Class is moved to 11 tomorrow, can you bring my notes?">Try a normal example</button>
+    </div>
+  </form>
+  <section id="result" aria-live="polite" hidden>
+    <h2 id="verdict"></h2>
+    <div class="meter"><span id="bar"></span></div>
+    <p id="probability"></p>
+    <ul id="signals"></ul>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+async function check() {
+  $("result").hidden = false;
+  $("result").className = "";
+  $("signals").replaceChildren();
+  $("bar").style.width = "0";
+  $("probability").textContent = "";
+  $("verdict").textContent = "Checking…";
+  try {
+    const response = await fetch("/api/classify", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message: $("message").value}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    const percent = (data.spam_probability * 100).toFixed(1);
+    $("result").className = data.label;
+    $("verdict").textContent = data.label === "spam" ? "This looks like spam" : "This looks safe";
+    $("bar").style.width = percent + "%";
+    $("probability").textContent = `Spam probability: ${percent}%`;
+    for (const word of data.signals) {
+      const item = document.createElement("li");
+      item.textContent = word;
+      $("signals").append(item);
+    }
+  } catch (error) {
+    $("verdict").textContent = error.message || "Could not reach the server. Try again.";
+  }
+}
+$("form").addEventListener("submit", event => { event.preventDefault(); check(); });
+document.querySelectorAll("[data-sample]").forEach(button =>
+  button.addEventListener("click", () => { $("message").value = button.dataset.sample; check(); }));
+</script>
+</body>
+</html>
